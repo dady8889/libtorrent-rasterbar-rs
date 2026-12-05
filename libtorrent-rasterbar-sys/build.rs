@@ -188,6 +188,13 @@ fn build_at_windows() {
         // println!("cargo:rustc-link-lib=libboost_filesystem-vc143-mt-s-x64-1_90");
     }
 
+    // Win32 system libraries used by libtorrent and static OpenSSL. Declare them
+    // explicitly: other crates no longer link them for us (windows-sys now uses
+    // raw-dylib), which leaves e.g. CertOpenSystemStore unresolved.
+    for lib in ["crypt32", "iphlpapi", "user32"] {
+        println!("cargo:rustc-link-lib={lib}");
+    }
+
     // Add wrapper files
     for cpp in glob(r"wrap\*.cpp").unwrap().flatten() {
         build.file(cpp);
