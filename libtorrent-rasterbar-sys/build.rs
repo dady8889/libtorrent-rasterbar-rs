@@ -82,9 +82,7 @@ fn build_at_unix() {
     for cpp in glob("wrap/*.cpp").unwrap().flatten() {
         build.file(cpp);
     }
-    for cpp in glob("libtorrent/src/*.cpp").unwrap().flatten() {
-        build.file(cpp);
-    }
+    // `**` matches the files right in src as well
     for cpp in glob("libtorrent/src/**/*.cpp").unwrap().flatten() {
         build.file(cpp);
     }
@@ -158,9 +156,7 @@ fn build_at_windows() {
         build.include(r"libtorrent\include\libtorrent");
         build.include(r"libtorrent\deps\try_signal");
 
-        for cpp in glob(r"libtorrent\src\*.cpp").unwrap().flatten() {
-            build.file(cpp);
-        }
+        // `**` matches the files right in src as well
         for cpp in glob(r"libtorrent\src\**\*.cpp").unwrap().flatten() {
             build.file(cpp);
         }
