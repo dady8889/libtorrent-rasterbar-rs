@@ -7,8 +7,10 @@
 
 #include "rust/cxx.h"
 #include "states.hpp"
+#include "urgent_pieces.hpp"
 
 #include <deque>
+#include <map>
 #include <memory>
 
 namespace libtorrent_wrapper {
@@ -102,6 +104,9 @@ private:
   TrackerState m_tracker_state;
 
   std::mutex m_pop_alerts_mutex; // protects pop_alerts
+
+  std::mutex m_urgent_pieces_mutex; // protects m_urgent_pieces
+  std::map<lt::torrent_handle, std::weak_ptr<UrgentPieces>> m_urgent_pieces;
 
   bool m_running;
   std::shared_ptr<std::thread> m_thread;
@@ -341,6 +346,29 @@ public:
   PieceInfo get_piece_info() const;
 
   rust::Vec<std::int32_t> get_piece_availability() const;
+
+  // The pieces in the range [``first``, ``end``) that are not downloaded and
+  // verified yet. Without metadata, those are all of them.
+  rust::Vec<std::int32_t> get_missing_pieces(std::int32_t first, std::int32_t end) const;
+
+  // Where the file starts in the torrent, in bytes, or -1 if there is no such
+  // file or no metadata yet.
+  std::int64_t get_file_offset(std::int32_t index) const;
+
+  // ``set_piece_deadline()`` makes libtorrent download the piece as soon as it
+  // can, ideally within ``deadline`` milliseconds. Setting it again moves the
+  // deadline.
+  //
+  // ``release_pieces()`` removes the deadlines. libtorrent would leave the
+  // pieces with a low priority, so they get the one of their files again.
+  void set_piece_deadline(std::int32_t index, std::int32_t deadline) const;
+  void release_pieces(rust::Slice<const std::int32_t> const pieces) const;
+
+  // Gets the pieces even if the peers that were asked for them are slow, by
+  // asking more of them. It costs some needless downloading, so it is only for
+  // the few pieces that somebody waits for right now. They stay urgent for some
+  // seconds, so it has to be called repeatedly.
+  void hurry_pieces(rust::Slice<const std::int32_t> const pieces) const;
 
   rust::Vec<AnnounceEntry> get_trackers() const;
 

@@ -1447,6 +1447,114 @@ rust::Vec<std::int32_t> TorrentHandle::get_piece_availability() const {
   return ret;
 }
 
+rust::Vec<std::int32_t> TorrentHandle::get_missing_pieces(std::int32_t first,
+                                                          std::int32_t end) const {
+  lt::torrent_handle h = m_torrent_handle;
+  rust::Vec<std::int32_t> ret;
+
+  lt::typed_bitfield<lt::piece_index_t> pieces;
+  if (h.is_valid()) {
+    pieces = h.status(lt::torrent_handle::query_pieces).pieces;
+  }
+
+  for (std::int32_t i = first; i < end; i++) {
+    // the bitfield is empty until there is metadata
+    if (i < 0 || i >= pieces.size() || !pieces.get_bit(lt::piece_index_t(i))) {
+      ret.push_back(i);
+    }
+  }
+  return ret;
+}
+
+std::int64_t TorrentHandle::get_file_offset(std::int32_t index) const {
+  lt::torrent_handle h = m_torrent_handle;
+
+  if (!h.is_valid()) {
+    return -1;
+  }
+
+  std::shared_ptr<const lt::torrent_info> tf = h.torrent_file();
+  if (tf == nullptr || index < 0 || index >= tf->files().num_files()) {
+    return -1;
+  }
+  return tf->files().file_offset(lt::file_index_t(index));
+}
+
+void TorrentHandle::set_piece_deadline(std::int32_t index, std::int32_t deadline) const {
+  lt::torrent_handle h = m_torrent_handle;
+
+  if (!h.is_valid()) {
+    return;
+  }
+
+  h.set_piece_deadline(lt::piece_index_t(index), deadline);
+}
+
+void TorrentHandle::release_pieces(rust::Slice<const std::int32_t> const pieces) const {
+  lt::torrent_handle h = m_torrent_handle;
+
+  if (!h.is_valid()) {
+    return;
+  }
+
+  std::shared_ptr<const lt::torrent_info> tf = h.torrent_file();
+  if (tf == nullptr) {
+    return;
+  }
+
+  auto const& files = tf->files();
+  std::vector<lt::download_priority_t> const file_priorities = h.get_file_priorities();
+
+  for (std::int32_t index : pieces) {
+    if (index < 0 || index >= files.num_pieces()) {
+      continue;
+    }
+    lt::piece_index_t const piece(index);
+
+    // a piece can hold the end of one file and the start of another
+    lt::download_priority_t priority = lt::dont_download;
+    for (auto const& slice : files.map_block(piece, 0, files.piece_size(piece))) {
+      auto const file = static_cast<std::size_t>(static_cast<int>(slice.file_index));
+      priority = std::max(priority, file < file_priorities.size() ? file_priorities[file]
+                                                                  : lt::default_priority);
+    }
+
+    h.reset_piece_deadline(piece);
+    h.piece_priority(piece, priority);
+  }
+}
+
+void TorrentHandle::hurry_pieces(rust::Slice<const std::int32_t> const pieces) const {
+  lt::torrent_handle h = m_torrent_handle;
+
+  if (!h.is_valid() || pieces.empty()) {
+    return;
+  }
+
+  std::shared_ptr<UrgentPieces> urgent;
+  {
+    std::lock_guard<std::mutex> lock(m_session->m_urgent_pieces_mutex);
+    auto& all = m_session->m_urgent_pieces;
+    // the torrent owns it, so this one is gone together with the torrent
+    for (auto i = all.begin(); i != all.end();) {
+      i = i->second.expired() ? all.erase(i) : std::next(i);
+    }
+    urgent = all[h].lock();
+    if (!urgent) {
+      urgent = std::make_shared<UrgentPieces>(h);
+      all[h] = urgent;
+      h.add_extension(
+          [urgent](lt::torrent_handle const&, lt::client_data_t) { return urgent; });
+    }
+  }
+
+  std::vector<lt::piece_index_t> indexes;
+  for (std::int32_t index : pieces) {
+    indexes.emplace_back(index);
+  }
+  urgent->add(indexes);
+}
+
 rust::Vec<AnnounceEntry> TorrentHandle::get_trackers() const {
   lt::torrent_handle h = m_torrent_handle;
 

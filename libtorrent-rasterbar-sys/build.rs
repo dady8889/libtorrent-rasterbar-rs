@@ -150,6 +150,8 @@ fn build_at_windows() {
     if let Ok(libtorrent_path) = std::env::var("LIBTORRENT_ROOT") {
         build.include(format!(r"{}\include", &libtorrent_path));
         build.include(format!(r"{}\..\deps\try_signal", &libtorrent_path));
+        // libtorrent 2.0.11 and older use typedefs that C++20 has removed
+        build.define("_HAS_DEPRECATED_ADAPTOR_TYPEDEFS", "1");
     } else {
         build.flag("/Zc:__cplusplus");
         build.include(r"libtorrent\include");

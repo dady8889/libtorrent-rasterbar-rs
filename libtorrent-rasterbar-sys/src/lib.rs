@@ -1114,6 +1114,14 @@ pub mod ffi {
 
         fn get_piece_availability(self: &TorrentHandle) -> Vec<i32>;
 
+        fn get_missing_pieces(self: &TorrentHandle, first: i32, end: i32) -> Vec<i32>;
+
+        fn get_file_offset(self: &TorrentHandle, index: i32) -> i64;
+
+        fn set_piece_deadline(self: &TorrentHandle, index: i32, deadline: i32);
+        fn release_pieces(self: &TorrentHandle, pieces: &[i32]);
+        fn hurry_pieces(self: &TorrentHandle, pieces: &[i32]);
+
         fn get_trackers(self: &TorrentHandle) -> Vec<AnnounceEntry>;
 
         fn get_torrent_status(self: &TorrentHandle) -> TorrentStatus;

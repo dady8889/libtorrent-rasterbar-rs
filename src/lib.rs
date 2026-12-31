@@ -412,6 +412,17 @@ impl LTTorrentHandle {
         self.set_flags(TorrentFlags::auto_managed.bits());
     }
 
+    /// Starts the torrent even if it would have to wait in the queue. `resume`
+    /// makes it a part of the queue again.
+    pub fn start_now(&self) {
+        if !self.is_valid() {
+            return;
+        }
+
+        self.unset_flags(TorrentFlags::auto_managed.bits());
+        self.inner.resume();
+    }
+
     /// ``index`` must be in the range [0, number_of_files).
     ///
     /// ``file_priority()`` queries or sets the priority of file ``index``.
@@ -481,6 +492,37 @@ impl LTTorrentHandle {
 
     pub fn get_piece_availability(&self) -> Vec<i32> {
         self.inner.get_piece_availability()
+    }
+
+    /// The pieces of the range that are not downloaded and verified yet.
+    /// Without metadata, those are all of them.
+    pub fn get_missing_pieces(&self, pieces: std::ops::Range<i32>) -> Vec<i32> {
+        self.inner.get_missing_pieces(pieces.start, pieces.end)
+    }
+
+    /// Where the file starts in the torrent, in bytes. `None` if there is no
+    /// such file or no metadata yet.
+    pub fn get_file_offset(&self, index: i32) -> Option<u64> {
+        u64::try_from(self.inner.get_file_offset(index)).ok()
+    }
+
+    /// Makes libtorrent download the piece as soon as it can, ideally within
+    /// `deadline` milliseconds. Setting it again moves the deadline.
+    pub fn set_piece_deadline(&self, index: i32, deadline: i32) {
+        self.inner.set_piece_deadline(index, deadline);
+    }
+
+    /// Removes the deadlines and gives the pieces the priority of their files.
+    pub fn release_pieces(&self, pieces: &[i32]) {
+        self.inner.release_pieces(pieces);
+    }
+
+    /// Gets the pieces even if the peers that were asked for them are slow, by
+    /// asking more of them. It costs some needless downloading, so it is only
+    /// for the few pieces that somebody waits for right now. They stay urgent
+    /// for some seconds, so it has to be called repeatedly.
+    pub fn hurry_pieces(&self, pieces: &[i32]) {
+        self.inner.hurry_pieces(pieces);
     }
 
     pub fn get_trackers(&self) -> Vec<AnnounceEntry> {
